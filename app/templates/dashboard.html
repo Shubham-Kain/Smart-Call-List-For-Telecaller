@@ -1,0 +1,430 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-logo">
+                <span class="brand-dot"></span>
+                <span class="brand-name">finequs</span>
+            </div>
+            <span class="sidebar-subtitle">Lending CRM</span>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Primary Navigation">
+            <button type="button" class="nav-item active" data-nav="dashboard">
+                <i data-lucide="layout-dashboard"></i>
+                <span>Dashboard</span>
+            </button>
+            <button type="button" class="nav-item" data-nav="leads">
+                <i data-lucide="users"></i>
+                <span>All Leads</span>
+            </button>
+            <button type="button" class="nav-item" data-nav="history">
+                <i data-lucide="history"></i>
+                <span>Call History</span>
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="ai-status-pill">
+                <span class="status-indicator {{ 'status-mock' if ai_mode == 'mock' else 'status-live' }}"></span>
+                <span>AI Mode: {{ "Mock AI" if ai_mode == "mock" else "Gemini" }}</span>
+            </div>
+            <button type="button" id="logoutBtn" class="nav-item nav-logout">
+                <i data-lucide="log-out"></i>
+                <span>Logout</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-area">
+        <!-- Top Header -->
+        <header class="top-header">
+            <div class="header-left">
+                <button type="button" id="mobileMenuBtn" class="icon-btn mobile-only" aria-label="Toggle menu">
+                    <i data-lucide="menu"></i>
+                </button>
+                <div>
+                    <h1 class="page-title" id="pageTitle">Smart Call List</h1>
+                    <p class="page-date">{{ current_date }} &middot; IST</p>
+                </div>
+            </div>
+
+            <div class="header-right">
+                <div class="header-search">
+                    <i data-lucide="search" class="search-icon"></i>
+                    <input type="search" id="globalSearch" class="search-input"
+                        placeholder="Search by customer name..." />
+                </div>
+                <div class="user-pill">
+                    <span class="user-avatar">TC</span>
+                    <span class="user-label">Telecaller</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Toast Notification -->
+        <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+        <!-- Primary Dashboard & Leads View -->
+        <main class="content-body" id="dashboardView">
+            <!-- C. Summary Cards -->
+            <section class="summary-grid" aria-label="Dashboard Summary">
+                <div class="summary-card">
+                    <div class="summary-icon icon-blue"><i data-lucide="users"></i></div>
+                    <div>
+                        <p class="summary-label">Total Leads</p>
+                        <p class="summary-value" id="statTotalLeads">-</p>
+                    </div>
+                </div>
+                <div class="summary-card">
+                    <div class="summary-icon icon-red"><i data-lucide="alert-circle"></i></div>
+                    <div>
+                        <p class="summary-label">Overdue Callbacks</p>
+                        <p class="summary-value text-danger" id="statOverdue">-</p>
+                    </div>
+                </div>
+                <div class="summary-card">
+                    <div class="summary-icon icon-amber"><i data-lucide="clock"></i></div>
+                    <div>
+                        <p class="summary-label">Follow-ups Today</p>
+                        <p class="summary-value" id="statToday">-</p>
+                    </div>
+                </div>
+                <div class="summary-card">
+                    <div class="summary-icon icon-green"><i data-lucide="trending-up"></i></div>
+                    <div>
+                        <p class="summary-label">Interested Leads</p>
+                        <p class="summary-value text-success" id="statInterested">-</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- D. Who to Call Next -->
+            <section class="card section-card" id="nextCallsSection">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Who to Call Next</h2>
+                        <p class="card-subtitle">
+                            Deterministic priority queue: Overdue callbacks &rarr; Due today &rarr; Hot &rarr; Warm
+                            &rarr; New &rarr; Cold. Not-interested &amp; opted-out excluded.
+                        </p>
+                    </div>
+                    <div class="header-actions">
+                        <span class="badge badge-neutral" id="eligibleQueueBadge">0 eligible</span>
+                        <button type="button" class="btn btn-secondary btn-sm" id="refreshQueueBtn">
+                            <i data-lucide="refresh-cw"></i>
+                            <span>Refresh</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="nextCallsList" class="next-calls-grid">
+                    <div class="loading-state">Loading prioritised call queue...</div>
+                </div>
+
+                <!-- Upcoming Callbacks (future days) -->
+                <div class="upcoming-strip" id="upcomingSection">
+                    <button type="button" class="upcoming-toggle" id="toggleUpcomingBtn">
+                        <span>Upcoming Callbacks (Future Days): <strong id="upcomingCount">0</strong></span>
+                        <i data-lucide="chevron-down"></i>
+                    </button>
+                    <div id="upcomingList" class="upcoming-list hidden"></div>
+                </div>
+            </section>
+
+            <!-- E. Lead Management Table -->
+            <section class="card section-card" id="leadsTableSection">
+                <div class="card-header table-header-wrap">
+                    <div>
+                        <h2 class="card-title">All Leads</h2>
+                        <p class="card-subtitle">Search, filter, sort, and select any lead to log calls or review
+                            history.</p>
+                    </div>
+                    <div class="table-filters">
+                        <select id="filterStatus" class="form-select" aria-label="Filter by status">
+                            <option value="all">All Statuses</option>
+                            <option value="new">New</option>
+                            <option value="interested">Interested</option>
+                            <option value="callback">Callback</option>
+                            <option value="not_interested">Not Interested</option>
+                            <option value="opted_out">Opted Out</option>
+                        </select>
+                        <select id="filterInterest" class="form-select" aria-label="Filter by interest">
+                            <option value="all">All Interest Levels</option>
+                            <option value="hot">Hot</option>
+                            <option value="warm">Warm</option>
+                            <option value="cold">Cold</option>
+                            <option value="unknown">Unknown</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th class="sortable" data-sort="id">ID</th>
+                                <th class="sortable" data-sort="name">Customer</th>
+                                <th>Phone (Masked)</th>
+                                <th class="sortable" data-sort="loan_amount">Loan Amount</th>
+                                <th>Source</th>
+                                <th class="sortable" data-sort="status">Status</th>
+                                <th class="sortable" data-sort="interest_level">Interest</th>
+                                <th class="sortable" data-sort="follow_up_at">Scheduled Follow-up</th>
+                                <th class="sortable" data-sort="last_contacted_at">Last Contacted</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leadsTableBody">
+                            <tr>
+                                <td colspan="10" class="loading-state">Loading leads...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="table-pagination">
+                    <span id="paginationInfo" class="pagination-info">Showing 0 leads</span>
+                    <div class="pagination-controls">
+                        <button type="button" id="prevPageBtn" class="btn btn-secondary btn-sm"
+                            disabled>Previous</button>
+                        <span id="pageIndicator" class="page-indicator">Page 1 of 1</span>
+                        <button type="button" id="nextPageBtn" class="btn btn-secondary btn-sm" disabled>Next</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Call History View -->
+        <main class="content-body hidden" id="historyView">
+            <section class="card section-card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Complete Call History</h2>
+                        <p class="card-subtitle">Immutable log of all recorded telecaller conversations across leads.
+                        </p>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="refreshHistoryBtn">
+                        <i data-lucide="refresh-cw"></i>
+                        <span>Refresh</span>
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Call ID</th>
+                                <th>Called At (IST)</th>
+                                <th>Lead</th>
+                                <th>Outcome</th>
+                                <th>Caller Notes</th>
+                                <th>AI Summary</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="globalHistoryBody">
+                            <tr>
+                                <td colspan="7" class="loading-state">Loading call history...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- F. Lead Details / Call Logging Slide-Over Panel -->
+    <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+    <aside id="leadDrawer" class="lead-drawer hidden" aria-label="Lead Details and Call Logging">
+        <div class="drawer-header">
+            <div>
+                <div class="drawer-title-row">
+                    <h2 id="drawerLeadName" class="drawer-title">Lead Details</h2>
+                    <span id="drawerLeadId" class="badge badge-neutral">#-</span>
+                </div>
+                <p id="drawerLeadMeta" class="drawer-subtitle"></p>
+            </div>
+            <button type="button" id="closeDrawerBtn" class="icon-btn" aria-label="Close panel">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+
+        <div class="drawer-body">
+            <!-- Lead Summary & Opt-out -->
+            <div class="drawer-info-card">
+                <div class="info-grid">
+                    <div>
+                        <span class="info-label">Loan Amount</span>
+                        <strong id="drawerLoanAmount">-</strong>
+                    </div>
+                    <div>
+                        <span class="info-label">Source</span>
+                        <strong id="drawerSource">-</strong>
+                    </div>
+                    <div>
+                        <span class="info-label">Status</span>
+                        <span id="drawerStatusBadge" class="badge">-</span>
+                    </div>
+                    <div>
+                        <span class="info-label">Interest</span>
+                        <span id="drawerInterestBadge" class="badge">-</span>
+                    </div>
+                </div>
+                <div class="priority-explain-box" id="drawerPriorityBox">
+                    <span id="drawerPriorityTier" class="badge"></span>
+                    <span id="drawerPriorityReason"></span>
+                </div>
+                <div class="opt-out-row">
+                    <button type="button" id="optOutBtn" class="btn btn-danger-outline btn-sm">
+                        <i data-lucide="ban"></i>
+                        <span>Mark Opted Out (DND)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Call Logging Form -->
+            <div class="drawer-section">
+                <h3 class="section-heading">Log a Call</h3>
+                <form id="logCallForm" class="call-form">
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="callOutcome" class="form-label">Call Outcome</label>
+                            <select id="callOutcome" class="form-select" required>
+                                <option value="answered">Answered</option>
+                                <option value="no_answer">No Answer</option>
+                                <option value="callback">Callback</option>
+                                <option value="not_interested">Not Interested</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="callInterestOverride" class="form-label">Interest Level (Optional)</label>
+                            <select id="callInterestOverride" class="form-select">
+                                <option value="">Keep current</option>
+                                <option value="hot">Hot</option>
+                                <option value="warm">Warm</option>
+                                <option value="cold">Cold</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="callNotes" class="form-label">Call Notes</label>
+                        <textarea id="callNotes" class="form-textarea" rows="3"
+                            placeholder="Record customer response, loan requirement, objections, or callback details..."
+                            required></textarea>
+                    </div>
+
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="followUpDate" class="form-label">Follow-up Date</label>
+                            <input type="date" id="followUpDate" class="form-input" />
+                        </div>
+                        <div class="form-group">
+                            <label for="followUpTime" class="form-label">Follow-up Time (IST)</label>
+                            <input type="time" id="followUpTime" class="form-input" />
+                        </div>
+                    </div>
+
+                    <div id="callFormError" class="alert alert-error hidden"></div>
+                    <div id="callFormSuccess" class="alert alert-success hidden"></div>
+
+                    <div class="form-actions">
+                        <button type="submit" id="saveCallBtn" class="btn btn-primary">
+                            <i data-lucide="save"></i>
+                            <span>Save Call</span>
+                        </button>
+                        <button type="button" id="saveAndAiBtn" class="btn btn-secondary">
+                            <i data-lucide="sparkles"></i>
+                            <span>Save Call &amp; Get AI Assist</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- AI Suggestion Review Area -->
+            <div id="aiSection" class="drawer-section ai-card hidden">
+                <div class="ai-header">
+                    <div class="ai-title-wrap">
+                        <i data-lucide="sparkles" class="ai-icon"></i>
+                        <h3 class="section-heading">AI Suggestion Review</h3>
+                        <span id="aiModeBadge" class="badge badge-info">Gemini AI</span>
+                    </div>
+                </div>
+
+                <div id="aiLoading" class="ai-loading hidden">
+                    Analyzing saved call notes with AI...
+                </div>
+
+                <div id="aiErrorBox" class="alert alert-error hidden">
+                    <p id="aiErrorText"></p>
+                    <button type="button" id="retryAiBtn" class="btn btn-secondary btn-sm">
+                        <i data-lucide="rotate-cw"></i>
+                        <span>Retry AI Analysis</span>
+                    </button>
+                </div>
+
+                <form id="aiReviewForm" class="ai-review-form hidden">
+                    <p class="ai-disclaimer">
+                        Review and edit before saving. Caller notes are never overwritten.
+                    </p>
+                    <div class="form-group">
+                        <label for="aiSummaryInput" class="form-label">AI Summary</label>
+                        <textarea id="aiSummaryInput" class="form-textarea" rows="2" required></textarea>
+                    </div>
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="aiInterestSelect" class="form-label">Suggested Interest</label>
+                            <select id="aiInterestSelect" class="form-select" required>
+                                <option value="hot">Hot</option>
+                                <option value="warm">Warm</option>
+                                <option value="cold">Cold</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="aiNextActionInput" class="form-label">Suggested Next Action</label>
+                            <input type="text" id="aiNextActionInput" class="form-input" required />
+                        </div>
+                    </div>
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="aiFollowUpDate" class="form-label">Suggested Follow-up Date</label>
+                            <input type="date" id="aiFollowUpDate" class="form-input" />
+                        </div>
+                        <div class="form-group">
+                            <label for="aiFollowUpTime" class="form-label">Suggested Follow-up Time</label>
+                            <input type="time" id="aiFollowUpTime" class="form-input" />
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" id="acceptAiBtn" class="btn btn-primary btn-sm">
+                            <i data-lucide="check"></i>
+                            <span>Accept &amp; Save Review</span>
+                        </button>
+                        <button type="button" id="rejectAiBtn" class="btn btn-secondary btn-sm">
+                            <span>Dismiss</span>
+                        </button>
+                        <button type="button" id="clearAiDateBtn" class="btn btn-ghost btn-sm">
+                            Clear Date
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Previous Call History -->
+            <div class="drawer-section">
+                <h3 class="section-heading">Previous Call History</h3>
+                <div id="leadCallHistory" class="history-timeline">
+                    <p class="empty-state">No previous calls recorded.</p>
+                </div>
+            </div>
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/app.js" defer></script>
+{% endblock %}

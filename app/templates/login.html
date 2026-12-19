@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="login-page">
+    <div class="login-card">
+        <div class="brand-header">
+            <div class="brand-logo">
+                <span class="brand-dot"></span>
+                <span class="brand-name">finequs</span>
+            </div>
+            <span class="brand-badge">Smart Call List</span>
+        </div>
+
+        <h1 class="login-title">Telecaller Sign In</h1>
+        <p class="login-subtitle">Enter your assigned access PIN to open today's prioritised lending queue.</p>
+
+        <form id="loginForm" class="login-form">
+            <div class="form-group">
+                <label for="pinInput" class="form-label">Access PIN</label>
+                <input
+                    type="password"
+                    id="pinInput"
+                    name="pin"
+                    class="form-input pin-input"
+                    placeholder="Enter PIN"
+                    autocomplete="current-password"
+                    inputmode="numeric"
+                    required
+                    autofocus
+                />
+            </div>
+
+            <div id="loginError" class="alert alert-error hidden" role="alert"></div>
+
+            <button type="submit" id="loginBtn" class="btn btn-primary btn-full">
+                <span>Sign In to Dashboard</span>
+            </button>
+        </form>
+
+        <p class="login-footer-note">
+            Protected by server-side session cookies &amp; CSRF validation. Synthetic demo data only.
+        </p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("loginForm");
+    const pinInput = document.getElementById("pinInput");
+    const errorBox = document.getElementById("loginError");
+    const loginBtn = document.getElementById("loginBtn");
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorBox.classList.add("hidden");
+        errorBox.textContent = "";
+        loginBtn.disabled = true;
+        loginBtn.innerHTML = "<span>Signing in...</span>";
+
+        try {
+            const res = await fetch("/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pin: pinInput.value }),
+                credentials: "same-origin",
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.detail || "Invalid PIN.");
+            }
+            window.location.href = "/";
+        } catch (err) {
+            errorBox.textContent = err.message || "Unable to sign in.";
+            errorBox.classList.remove("hidden");
+            loginBtn.disabled = false;
+            loginBtn.innerHTML = "<span>Sign In to Dashboard</span>";
+            pinInput.focus();
+            pinInput.select();
+        }
+    });
+});
+</script>
+{% endblock %}
