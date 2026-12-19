@@ -5,9 +5,11 @@ from app.config import get_settings
 
 
 def _normalize_database_url(url: str) -> str:
-    """Normalize postgres:// URLs to postgresql:// for SQLAlchemy 2.x compatibility."""
+    """Normalize postgres:// and postgresql:// URLs to postgresql+psycopg:// for SQLAlchemy 2.x."""
     if url.startswith("postgres://"):
-        return url.replace("postgres://", "postgresql://", 1)
+        return url.replace("postgres://", "postgresql+psycopg://", 1)
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
     return url
 
 
