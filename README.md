@@ -90,7 +90,7 @@ Even for a single-telecaller MVP, customer lending data should never be exposed 
 |---|---|---|
 | **FastAPI + Jinja2 + Vanilla JS/HTMX** | Lets me ship a single, fast Python service with strict Pydantic schemas and zero frontend build tooling. | Managing complex multi-page client state would be harder than React, though for a single-screen CRM it keeps the code clean and fast. |
 | **SQLite locally / PostgreSQL ready** | Zero setup for local development and testing via SQLAlchemy ORM, while `DATABASE_URL` makes Postgres deployment a config change. | SQLite strips timezone offsets on read, so I added a `to_ist()` helper to ensure all timestamps stay timezone-aware in `Asia/Kolkata`. |
-| **Rule-based ranking over ML/LLM ranking** | Fast, zero-cost, 100% predictable, and easy to explain of telecallers. | Doesn't automatically adapt priority weights based on historical conversion rates. |
+| **Rule-based ranking over ML/LLM ranking** | Fast, zero-cost, 100% predictable, and easy to explain to telecallers. | Doesn't automatically adapt priority weights based on historical conversion rates. |
 
 ---
 
@@ -117,15 +117,21 @@ Copy `.env.example` to `.env` and fill in your values:
 
 ### 2. Run Locally & Execute Tests
 ```powershell
-# Install dependencies
 pip install -r requirements.txt
-
-# Seed 32 synthetic leads (safe to run multiple times)
 python seed.py
-
-# Start the server
 uvicorn app.main:app --reload --port 8000
-
-# Run all 20 automated tests (unit, API, and Playwright Chromium E2E)
 pytest -v
 ```
+
+---
+
+## 8. Deployment (Render + Neon PostgreSQL)
+
+For hosted deployment, I paired **Render** (Web Service) with **Neon** (serverless PostgreSQL) so call logs and lead updates persist across restarts:
+
+1. **Database (Neon):** Create a PostgreSQL project on Neon and copy the `postgresql://...` connection string. (`app/database.py` automatically normalizes it to `postgresql+psycopg://` for SQLAlchemy.)
+2. **Web Service (Render):** Connect the GitHub repository and configure:
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+3. **Environment Variables on Render:** Set `APP_PIN`, `SESSION_SECRET`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `DATABASE_URL` (Neon URL), `AI_MODE=gemini`, and `APP_ENV=production`.
+4. **First Boot:** On startup, FastAPI automatically creates the PostgreSQL tables and seeds the 32 synthetic leads if the database is empty.
